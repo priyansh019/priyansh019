@@ -1,0 +1,41 @@
+name: Update Living Scene README
+
+on:
+  schedule:
+    # Runs every 30 minutes to update live weather, sky phase & GitHub garden
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "scripts/generate_garden.py"
+      - ".github/workflows/update-readme.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  update-garden:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Generate Live Living Scene SVGs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/generate_garden.py
+
+      - name: Commit & push updated garden
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add assets/ README.md
+          git diff --quiet && git diff --staged --quiet || git commit -m "chore: update living scene garden"
+          git push
