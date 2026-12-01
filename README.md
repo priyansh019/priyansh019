@@ -16,18 +16,18 @@ A ship in harbor is safe, but that is not what ships are built for. Building **G
 <table width="100%">
 <tr>
   <td width="44" valign="top"><code>01</code></td>
-  <td valign="top"><a href="https://github.com/priyansh019/Gesture"><strong>Gesture</strong></a><br/><sub>Real-time bidirectional Indian Sign Language (ISL) translation platform</sub></td>
-  <td width="160" align="right" valign="top"><sub>● Python<br/>★ 12</sub></td>
+  <td valign="top"><a href="https://github.com/priyansh019/ClockWork"><strong>ClockWork</strong></a><br/><sub>It is an AI powered Solution for everyday tasks</sub></td>
+  <td width="160" align="right" valign="top"><sub>● TypeScript<br/>★ 0</sub></td>
 </tr>
 <tr>
   <td width="44" valign="top"><code>02</code></td>
-  <td valign="top"><a href="https://github.com/priyansh019/AegisFire"><strong>AegisFire</strong></a><br/><sub>Hierarchical Dual-Zone Intelligent Fire Detection &amp; Autonomous Response System</sub></td>
-  <td width="160" align="right" valign="top"><sub>● C++<br/>★ 8</sub></td>
+  <td valign="top"><a href="https://github.com/priyansh019/Leetcode-Solutions"><strong>Leetcode-Solutions</strong></a><br/><sub>This repository is managed by LeetPush extension: https://github.com/LeetPushExtension/LeetPush</sub></td>
+  <td width="160" align="right" valign="top"><sub>● C++<br/>★ 0</sub></td>
 </tr>
 <tr>
   <td width="44" valign="top"><code>03</code></td>
-  <td valign="top"><a href="https://github.com/priyansh019/NetSecure"><strong>NetSecure</strong></a><br/><sub>Multi-threaded network scanning and banner-grabbing security utility</sub></td>
-  <td width="160" align="right" valign="top"><sub>● Python<br/>★ 6</sub></td>
+  <td valign="top"><a href="https://github.com/priyansh019/network-scanner"><strong>network-scanner</strong></a><br/><sub>Scan of ports and collecting data</sub></td>
+  <td width="160" align="right" valign="top"><sub>● Python<br/>★ 0</sub></td>
 </tr>
 </table>
 <!-- REPOS:END -->
