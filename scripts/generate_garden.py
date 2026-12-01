@@ -5,11 +5,21 @@ import math
 import os
 import random
 import re
+import time
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
 USERNAME = os.getenv("GITHUB_REPOSITORY_OWNER", "priyansh019")
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "")
+
+DEFAULT_NAME = "Priyansh Kumar Singh"
+DEFAULT_BIO = (
+    "A ship in harbor is safe, but that is not what ships are built for. "
+    "Building **Gesture** — real-time bidirectional Indian Sign Language translation — "
+    "alongside embedded IoT systems, AI tools, and cybersecurity labs."
+)
+
+EXTRA_LINKS = {}
 
 CITY_LABEL = "GHAZIABAD, INDIA"
 LATITUDE = 28.6692
@@ -22,7 +32,7 @@ FALLBACK_REPOS = [
         "description": "Real-time bidirectional Indian Sign Language (ISL) translation platform",
         "language": "Python",
         "color": "#3572A5",
-        "stars": 12,
+        "stars": 0,
         "url": f"https://github.com/{USERNAME}/Gesture",
     },
     {
@@ -30,7 +40,7 @@ FALLBACK_REPOS = [
         "description": "Hierarchical Dual-Zone Intelligent Fire Detection & Autonomous Response System",
         "language": "C++",
         "color": "#f34b7d",
-        "stars": 8,
+        "stars": 0,
         "url": f"https://github.com/{USERNAME}/AegisFire",
     },
     {
@@ -38,7 +48,7 @@ FALLBACK_REPOS = [
         "description": "Multi-threaded network scanning and banner-grabbing security utility",
         "language": "Python",
         "color": "#3572A5",
-        "stars": 6,
+        "stars": 0,
         "url": f"https://github.com/{USERNAME}/NetSecure",
     },
 ]
@@ -65,10 +75,12 @@ LANG_COLORS = {
     "Go": ("#00ADD8", "GO"),
     "Jupyter Notebook": ("#DA5B0B", "NB"),
     "Vue": ("#41b883", "V"),
+    "Dart": ("#00B4AB", "DT"),
+    "Kotlin": ("#A97BFF", "KT"),
 }
 
-MONO_FONT = "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace"
-SANS_FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
+MONO_FONT = "monospace"
+SANS_FONT = "sans-serif"
 
 
 def fetch_weather():
@@ -118,63 +130,105 @@ def fetch_weather():
     }
 
 
+def infer_link_label(url, provider=""):
+    p = (provider or "").upper()
+    u_lower = url.lower()
+    if "LINKEDIN" in p or "linkedin.com" in u_lower:
+        return "LinkedIn"
+    if "TWITTER" in p or "twitter.com" in u_lower or "x.com" in u_lower:
+        return "X (Twitter)"
+    if "INSTAGRAM" in p or "instagram.com" in u_lower:
+        return "Instagram"
+    if "YOUTUBE" in p or "youtube.com" in u_lower or "youtu.be" in u_lower:
+        return "YouTube"
+    if "leetcode.com" in u_lower:
+        return "LeetCode"
+    if "tryhackme.com" in u_lower:
+        return "TryHackMe"
+    if "codeforces.com" in u_lower:
+        return "Codeforces"
+    if "geeksforgeeks.org" in u_lower:
+        return "GeeksforGeeks"
+    if "hackerrank.com" in u_lower:
+        return "HackerRank"
+    if "kaggle.com" in u_lower:
+        return "Kaggle"
+    if "medium.com" in u_lower:
+        return "Medium"
+    if "dev.to" in u_lower:
+        return "Dev.to"
+    return "Website"
+
+
+def normalize_url(raw_url):
+    u = (raw_url or "").strip()
+    if not u:
+        return ""
+    if not u.startswith(("http://", "https://")):
+        u = "https://" + u
+    return u
+
+
+def extract_profile_links(user):
+    links = [("GitHub", f"https://github.com/{USERNAME}")]
+    seen_urls = {f"https://github.com/{USERNAME.lower()}"}
+
+    def add_link(label, raw_url):
+        url = normalize_url(raw_url)
+        if not url:
+            return
+        key = url.rstrip("/").lower()
+        if key in seen_urls:
+            return
+        seen_urls.add(key)
+        links.append((label, url))
+
+    website = user.get("websiteUrl")
+    if website:
+        add_link(infer_link_label(website), website)
+
+    for acc in user.get("socialAccounts", {}).get("nodes", []):
+        if acc and acc.get("url"):
+            add_link(infer_link_label(acc["url"], acc.get("provider", "")), acc["url"])
+
+    tw = user.get("twitterUsername")
+    if tw:
+        add_link("X (Twitter)", f"https://x.com/{tw.lstrip('@')}")
+
+    for label, url in EXTRA_LINKS.items():
+        add_link(label, url)
+
+    return links
+
+
 def fetch_github_data():
     if not GITHUB_TOKEN:
         return build_fallback_github_data()
 
-    query = '''
-    query($login: String!) {
-      user(login: $login) {
-        contributionsCollection {
-          contributionCalendar {
-            totalContributions
-            weeks {
-              contributionDays {
-                contributionCount
-                date
-              }
-            }
-          }
-        }
-        pinnedItems(first: 3, types: REPOSITORY) {
-          nodes {
-            ... on Repository {
-              name
-              description
-              stargazerCount
-              url
-              primaryLanguage {
-                name
-                color
-              }
-            }
-          }
-        }
-        repositories(first: 40, ownerAffiliations: OWNER, isFork: false, orderBy: {field: STARGAZERS, direction: DESC}) {
-          nodes {
-            name
-            description
-            stargazerCount
-            url
-            isPrivate
-            primaryLanguage {
-              name
-              color
-            }
-            languages(first: 6, orderBy: {field: SIZE, direction: DESC}) {
-              edges {
-                size
-                node {
-                  name
-                  color
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-    '''
+    query = (
+        "query($login: String!) {"
+        "  user(login: $login) {"
+        "    name bio location company websiteUrl twitterUsername"
+        "    socialAccounts(first: 10) { nodes { provider url displayName } }"
+        "    contributionsCollection {"
+        "      contributionCalendar {"
+        "        totalContributions"
+        "        weeks { contributionDays { contributionCount date } }"
+        "      }"
+        "    }"
+        "    pinnedItems(first: 6, types: REPOSITORY) {"
+        "      nodes { ... on Repository { name description stargazerCount url primaryLanguage { name color } } }"
+        "    }"
+        "    repositories(first: 50, ownerAffiliations: OWNER, isFork: false, orderBy: {field: PUSHED_AT, direction: DESC}) {"
+        "      nodes {"
+        "        name description stargazerCount url isPrivate"
+        "        primaryLanguage { name color }"
+        "        languages(first: 6, orderBy: {field: SIZE, direction: DESC}) { edges { size node { name color } } }"
+        "      }"
+        "    }"
+        "  }"
+        "}"
+    )
     payload = json.dumps({"query": query, "variables": {"login": USERNAME}}).encode("utf-8")
     req = urllib.request.Request(
         "https://api.github.com/graphql",
@@ -191,6 +245,10 @@ def fetch_github_data():
         user = result.get("data", {}).get("user")
         if not user:
             return build_fallback_github_data()
+
+        display_name = (user.get("name") or "").strip() or DEFAULT_NAME
+        gh_bio = (user.get("bio") or "").strip()
+        profile_links = extract_profile_links(user)
 
         cal = user["contributionsCollection"]["contributionCalendar"]
         total_contributions = cal["totalContributions"]
@@ -257,10 +315,16 @@ def fetch_github_data():
             languages = FALLBACK_LANGUAGES
 
         pinned = [r for r in user.get("pinnedItems", {}).get("nodes", []) if r]
-        public_repos = [r for r in repos if not r.get("isPrivate")]
-        chosen = pinned if pinned else public_repos[:3]
+        pinned_names = {r["name"] for r in pinned}
+        public_repos = [
+            r for r in repos
+            if not r.get("isPrivate") and r["name"] != USERNAME and r["name"] not in pinned_names
+        ]
+        public_repos.sort(key=lambda r: r.get("stargazerCount", 0), reverse=True)
+        chosen = (pinned + public_repos)[:4]
+
         featured_repos = []
-        for r in chosen[:3]:
+        for r in chosen:
             pl = r.get("primaryLanguage") or {}
             lname = pl.get("name", "Code")
             lcol = pl.get("color") or LANG_COLORS.get(lname, ("#3b82f6", ""))[0]
@@ -276,6 +340,9 @@ def fetch_github_data():
             featured_repos = FALLBACK_REPOS
 
         return {
+            "display_name": display_name,
+            "gh_bio": gh_bio,
+            "profile_links": profile_links,
             "total_contributions": total_contributions,
             "weekly_totals": weekly_totals,
             "recent_26_weeks": recent_26_weeks,
@@ -305,7 +372,14 @@ def build_fallback_github_data():
             col.append(val)
         grid_26.append(col)
 
+    fallback_links = [("GitHub", f"https://github.com/{USERNAME}")]
+    for label, url in EXTRA_LINKS.items():
+        fallback_links.append((label, normalize_url(url)))
+
     return {
+        "display_name": DEFAULT_NAME,
+        "gh_bio": "",
+        "profile_links": fallback_links,
         "total_contributions": 842,
         "weekly_totals": sample_weeks,
         "recent_26_weeks": grid_26,
@@ -347,18 +421,17 @@ def render_living_scene(weather, gh):
     rng = random.Random(42)
     celestial_svg = []
     if not is_day:
-        for i in range(48):
+        for _ in range(48):
             sx = rng.randint(24, W - 24)
             sy = rng.randint(18, 195)
             sr = round(rng.uniform(0.9, 1.8), 1)
             op = round(rng.uniform(0.35, 0.9), 2)
-            dur = round(rng.uniform(2.2, 5.2), 1)
+            dur = round(rng.uniform(2.0, 4.5), 1)
             celestial_svg.append(
                 f'<circle cx="{sx}" cy="{sy}" r="{sr}" fill="#ffffff" opacity="{op}">'
                 f'<animate attributeName="opacity" values="{op};0.12;{op}" dur="{dur}s" repeatCount="indefinite"/>'
                 f"</circle>"
             )
-        # Transparent-cutout crescent moon via SVG mask
         celestial_svg.append(
             '<circle cx="655" cy="68" r="18" fill="#fef9c3" mask="url(#crescent-mask)"/>'
         )
@@ -372,13 +445,20 @@ def render_living_scene(weather, gh):
         )
 
     if cond in ("RAIN", "STORM"):
-        for _ in range(30):
+        for _ in range(36):
             rx = rng.randint(10, W - 10)
-            ry = rng.randint(10, 240)
+            ry = rng.randint(10, 220)
             celestial_svg.append(
-                f'<line x1="{rx}" y1="{ry}" x2="{rx - 4}" y2="{ry + 12}" '
-                f'stroke="#93c5fd" stroke-width="1.2" opacity="0.45"/>'
+                f'<line x1="{rx}" y1="{ry}" x2="{rx - 6}" y2="{ry + 16}" '
+                f'stroke="#93c5fd" stroke-width="1.3" opacity="0.5">'
+                f'<animateTransform attributeName="transform" type="translate" '
+                f'values="0 0; -14 42" dur="0.9s" repeatCount="indefinite"/>'
+                f'</line>'
             )
+
+    # Stronger wind sway on plants (gustier during rain/storm)
+    wind_amp = 6.8 if cond in ("RAIN", "STORM") else 4.6
+    wind_speed = 1.8 if cond in ("RAIN", "STORM") else 2.4
 
     weekly = gh["weekly_totals"]
     max_w = max(max(weekly), 1)
@@ -390,13 +470,17 @@ def render_living_scene(weather, gh):
     for idx, count in enumerate(weekly):
         px = start_x + idx * step_x
         if count == 0:
-            stem_h = 10
+            stem_h = 12
         else:
             norm = math.sqrt(count / max_w)
-            stem_h = round(18 + norm * 96, 1)
+            stem_h = round(20 + norm * 96, 1)
         top_y = round(base_y - stem_h, 1)
-        sway_deg = 1.4 if idx % 2 == 0 else -1.4
-        sway_dur = 3.6 + (idx % 5) * 0.45
+
+        # Travelling wind wave across the garden
+        phase_delay = round((idx % 12) * 0.16, 2)
+        sway_dur = round(wind_speed + (idx % 4) * 0.25, 2)
+        deg_right = round(wind_amp, 1)
+        deg_left = round(-wind_amp * 0.75, 1)
 
         leaves = []
         num_leaves = min(5, int(stem_h // 18))
@@ -404,21 +488,21 @@ def render_living_scene(weather, gh):
             ly = round(base_y - l_i * (stem_h / (num_leaves + 1)), 1)
             direction = 1 if (l_i + idx) % 2 == 0 else -1
             leaves.append(
-                f'<line x1="{px:.1f}" y1="{ly}" x2="{px + direction * 4.5:.1f}" y2="{ly - 2.2}" '
-                f'stroke="#16a34a" stroke-width="2" stroke-linecap="round"/>'
+                f'<line x1="{px:.1f}" y1="{ly}" x2="{px + direction * 5.0:.1f}" y2="{ly - 2.4}" '
+                f'stroke="#16a34a" stroke-width="2.1" stroke-linecap="round"/>'
             )
 
         bud = ""
         if count > 0:
-            bud_r = 4.3 if count >= max_w * 0.7 else 3.4
+            bud_r = 4.4 if count >= max_w * 0.7 else 3.5
             bud_col = "#fde047" if count >= max_w * 0.8 else "#cbd5e1"
             bud = f'<circle cx="{px:.1f}" cy="{top_y}" r="{bud_r}" fill="{bud_col}"/>'
 
         plants_svg.append(
             f'<g>'
             f'<animateTransform attributeName="transform" type="rotate" '
-            f'values="0 {px:.1f} {base_y}; {sway_deg} {px:.1f} {base_y}; 0 {px:.1f} {base_y}" '
-            f'dur="{sway_dur:.1f}s" repeatCount="indefinite"/>'
+            f'values="{deg_left} {px:.1f} {base_y}; {deg_right} {px:.1f} {base_y}; {deg_left} {px:.1f} {base_y}" '
+            f'begin="{phase_delay}s" dur="{sway_dur}s" repeatCount="indefinite"/>'
             f'<line x1="{px:.1f}" y1="{base_y}" x2="{px:.1f}" y2="{top_y}" '
             f'stroke="#15803d" stroke-width="2.4" stroke-linecap="round"/>'
             f'{"".join(leaves)}'
@@ -426,85 +510,116 @@ def render_living_scene(weather, gh):
             f"</g>"
         )
 
+    # Animated walking black cat patrolling across the garden path
+    cat_svg = """
+    <g>
+      <animateTransform attributeName="transform" type="translate"
+        values="140 283; 640 283; 140 283"
+        keyTimes="0; 0.5; 1"
+        dur="26s" repeatCount="indefinite"/>
+      <g>
+        <!-- Flip direction at turnaround point -->
+        <animateTransform attributeName="transform" type="scale"
+          values="1 1; 1 1; -1 1; -1 1; 1 1"
+          keyTimes="0; 0.495; 0.505; 0.995; 1"
+          dur="26s" repeatCount="indefinite"/>
+        <g fill="#09090b">
+          <!-- Subtle walking body bob -->
+          <animateTransform attributeName="transform" type="translate"
+            values="0 0; 0 -1.3; 0 0" dur="0.45s" repeatCount="indefinite"/>
+          <!-- Wagging tail -->
+          <path d="M -11 10 Q -19 2 -16 -4" stroke="#09090b" stroke-width="2.6" stroke-linecap="round" fill="none">
+            <animateTransform attributeName="transform" type="rotate"
+              values="-10 -11 10; 14 -11 10; -10 -11 10" dur="1.1s" repeatCount="indefinite"/>
+          </path>
+          <!-- Torso & head -->
+          <ellipse cx="0" cy="12" rx="11" ry="6.5"/>
+          <circle cx="10" cy="7" r="5.5"/>
+          <polygon points="6,3 7,-3 10,2"/>
+          <polygon points="11,2 14,-3 15,3"/>
+          <!-- Glowing eyes -->
+          <circle cx="12.5" cy="6.2" r="0.9" fill="#fde047"/>
+          <!-- Animated walking legs -->
+          <rect x="-8" y="16" width="2.4" height="7" rx="1">
+            <animateTransform attributeName="transform" type="rotate"
+              values="-22 -6.8 16; 22 -6.8 16; -22 -6.8 16" dur="0.55s" repeatCount="indefinite"/>
+          </rect>
+          <rect x="-4" y="16" width="2.4" height="7" rx="1">
+            <animateTransform attributeName="transform" type="rotate"
+              values="22 -2.8 16; -22 -2.8 16; 22 -2.8 16" dur="0.55s" repeatCount="indefinite"/>
+          </rect>
+          <rect x="4" y="16" width="2.4" height="7" rx="1">
+            <animateTransform attributeName="transform" type="rotate"
+              values="-22 5.2 16; 22 5.2 16; -22 5.2 16" dur="0.55s" repeatCount="indefinite"/>
+          </rect>
+          <rect x="8" y="16" width="2.4" height="7" rx="1">
+            <animateTransform attributeName="transform" type="rotate"
+              values="22 9.2 16; -22 9.2 16; 22 9.2 16" dur="0.55s" repeatCount="indefinite"/>
+          </rect>
+        </g>
+      </g>
+    </g>
+    """
+
     hud_text = f"{CITY_LABEL}  \u00b7  {weather['temp']}\u00b0C  \u00b7  {cond}  \u00b7  {weather['time_str']}"
     total_fmt = f"{gh['total_contributions']:,}"
     footer_left = f"{USERNAME.lower()} \u00b7 living scene"
     footer_right = f"each plant is a week of contributions \u00b7 {total_fmt} this year"
 
-    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Living Scene GitHub Garden">
-  <defs>
-    <clipPath id="card-clip">
-      <rect x="0" y="0" width="{W}" height="{H}" rx="16" ry="16"/>
-    </clipPath>
-    <linearGradient id="sky-grad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="{sky_top}"/>
-      <stop offset="55%" stop-color="{sky_mid}"/>
-      <stop offset="100%" stop-color="{sky_bot}"/>
-    </linearGradient>
-    <mask id="crescent-mask">
-      <rect x="620" y="35" width="70" height="70" fill="white"/>
-      <circle cx="663" cy="63" r="16" fill="black"/>
-    </mask>
-  </defs>
-
-  <g clip-path="url(#card-clip)">
-    <rect width="{W}" height="{H}" fill="url(#sky-grad)"/>
-    {"".join(celestial_svg)}
-    <path d="M 0 245 Q 210 190 430 240 T 860 220 L 860 355 L 0 355 Z" fill="{hill_back}"/>
-    <path d="M 0 265 Q 290 285 560 232 T 860 248 L 860 355 L 0 355 Z" fill="{hill_front}"/>
-
-    <g stroke="#292524" stroke-width="3.2" stroke-linecap="round" fill="none" opacity="0.85">
-      <line x1="128" y1="286" x2="128" y2="215"/>
-      <line x1="128" y1="248" x2="112" y2="225"/>
-      <line x1="128" y1="238" x2="144" y2="214"/>
-      <line x1="112" y1="225" x2="105" y2="212"/>
-    </g>
-
-    <g stroke="#292524" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.85">
-      <line x1="615" y1="286" x2="615" y2="218"/>
-      <line x1="615" y1="246" x2="600" y2="224"/>
-      <line x1="615" y1="236" x2="631" y2="216"/>
-    </g>
-
-    <g transform="translate(692, 232)">
-      <polygon points="0,24 24,4 48,24" fill="#27272a"/>
-      <rect x="6" y="24" width="36" height="30" fill="#27272a"/>
-      <rect x="13" y="32" width="9" height="9" rx="1" fill="{window_col}"/>
-      <rect x="28" y="36" width="8" height="18" fill="#18181b"/>
-    </g>
-
-    <rect x="0" y="286" width="{W}" height="69" fill="{ground_col}"/>
-    {"".join(plants_svg)}
-
-    <g transform="translate(216, 283)" fill="#09090b">
-      <path d="M 3 10 Q -5 2 -2 -4" stroke="#09090b" stroke-width="2.6" stroke-linecap="round" fill="none"/>
-      <ellipse cx="14" cy="12" rx="11" ry="6.5"/>
-      <circle cx="24" cy="7" r="5.5"/>
-      <polygon points="20,3 21,-3 24,2"/>
-      <polygon points="25,2 28,-3 29,3"/>
-      <rect x="6" y="16" width="2.4" height="7" rx="1"/>
-      <rect x="10" y="16" width="2.4" height="7" rx="1"/>
-      <rect x="18" y="16" width="2.4" height="7" rx="1"/>
-      <rect x="22" y="16" width="2.4" height="7" rx="1"/>
-    </g>
-
-    <text x="26" y="34" fill="#e2e8f0" font-family="{MONO_FONT}" font-size="11" font-weight="600" letter-spacing="1.6">{html.escape(hud_text)}</text>
-    <text x="26" y="338" fill="#9ca3af" font-family="{MONO_FONT}" font-size="10.5">{html.escape(footer_left)}</text>
-    <text x="834" y="338" text-anchor="end" fill="#e5e7eb" font-family="{MONO_FONT}" font-size="11">{html.escape(footer_right)}</text>
-  </g>
-</svg>'''
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Living Scene GitHub Garden">',
+        '  <defs>',
+        f'    <clipPath id="card-clip"><rect x="0" y="0" width="{W}" height="{H}" rx="16" ry="16"/></clipPath>',
+        '    <linearGradient id="sky-grad" x1="0%" y1="0%" x2="0%" y2="100%">',
+        f'      <stop offset="0%" stop-color="{sky_top}"/>',
+        f'      <stop offset="55%" stop-color="{sky_mid}"/>',
+        f'      <stop offset="100%" stop-color="{sky_bot}"/>',
+        '    </linearGradient>',
+        '    <mask id="crescent-mask"><rect x="620" y="35" width="70" height="70" fill="white"/><circle cx="663" cy="63" r="16" fill="black"/></mask>',
+        '  </defs>',
+        '  <g clip-path="url(#card-clip)">',
+        f'    <rect width="{W}" height="{H}" fill="url(#sky-grad)"/>',
+        "".join(celestial_svg),
+        f'    <path d="M 0 245 Q 210 190 430 240 T 860 220 L 860 355 L 0 355 Z" fill="{hill_back}"/>',
+        f'    <path d="M 0 265 Q 290 285 560 232 T 860 248 L 860 355 L 0 355 Z" fill="{hill_front}"/>',
+        '    <g stroke="#292524" stroke-width="3.2" stroke-linecap="round" fill="none" opacity="0.85">',
+        '      <line x1="128" y1="286" x2="128" y2="215"/><line x1="128" y1="248" x2="112" y2="225"/>',
+        '      <line x1="128" y1="238" x2="144" y2="214"/><line x1="112" y1="225" x2="105" y2="212"/>',
+        '    </g>',
+        '    <g stroke="#292524" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.85">',
+        '      <line x1="615" y1="286" x2="615" y2="218"/><line x1="615" y1="246" x2="600" y2="224"/>',
+        '      <line x1="615" y1="236" x2="631" y2="216"/>',
+        '    </g>',
+        '    <g transform="translate(692, 232)">',
+        '      <polygon points="0,24 24,4 48,24" fill="#27272a"/><rect x="6" y="24" width="36" height="30" fill="#27272a"/>',
+        f'      <rect x="13" y="32" width="9" height="9" rx="1" fill="{window_col}"/><rect x="28" y="36" width="8" height="18" fill="#18181b"/>',
+        '    </g>',
+        f'    <rect x="0" y="286" width="{W}" height="69" fill="{ground_col}"/>',
+        "".join(plants_svg),
+        cat_svg,
+        f'    <text x="26" y="34" fill="#e2e8f0" font-family="{MONO_FONT}" font-size="11" font-weight="600" letter-spacing="1.6">{html.escape(hud_text)}</text>',
+        f'    <text x="26" y="338" fill="#9ca3af" font-family="{MONO_FONT}" font-size="10.5">{html.escape(footer_left)}</text>',
+        f'    <text x="834" y="338" text-anchor="end" fill="#e5e7eb" font-family="{MONO_FONT}" font-size="11">{html.escape(footer_right)}</text>',
+        '  </g>',
+        '</svg>',
+    ]
     with open("assets/living-scene.svg", "w", encoding="utf-8") as f:
-        f.write(svg)
+        f.write("\n".join(parts))
 
 
 def render_grass_blades(width, height):
     blades = []
-    for gx in range(18, width - 10, 28):
-        ctrl_x = gx + (6 if (gx // 28) % 2 == 0 else -6)
-        top_y = height - (16 + (gx % 7))
+    for idx, gx in enumerate(range(16, width - 10, 22)):
+        ctrl_x = gx + (7 if idx % 2 == 0 else -7)
+        top_y = height - (19 + (gx % 8))
+        delay = round((idx % 10) * 0.15, 2)
         blades.append(
-            f'<path d="M {gx} {height} Q {ctrl_x} {height - 9} {gx + 3} {top_y}" '
-            f'stroke="#22c55e" stroke-width="1.3" fill="none" opacity="0.42"/>'
+            f'<path d="M {gx} {height} Q {ctrl_x} {height - 10} {gx + 4} {top_y}" '
+            f'stroke="#22c55e" stroke-width="1.5" fill="none" opacity="0.52">'
+            f'<animateTransform attributeName="transform" type="rotate" '
+            f'values="-8 {gx} {height}; 10 {gx} {height}; -8 {gx} {height}" '
+            f'begin="{delay}s" dur="2.2s" repeatCount="indefinite"/>'
+            f'</path>'
         )
     return "".join(blades)
 
@@ -536,26 +651,24 @@ def render_garden_beds(gh):
             f"</g>"
         )
 
-    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Garden Beds Language Breakdown">
-  <defs>
-    <clipPath id="beds-clip">
-      <rect x="0" y="0" width="{W}" height="{H}" rx="16" ry="16"/>
-    </clipPath>
-    <linearGradient id="beds-grad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#172336"/>
-      <stop offset="100%" stop-color="#142e1b"/>
-    </linearGradient>
-  </defs>
-
-  <g clip-path="url(#beds-clip)">
-    <rect width="{W}" height="{H}" fill="url(#beds-grad)"/>
-    <text x="28" y="34" fill="#4ade80" font-family="{MONO_FONT}" font-size="11.5" font-weight="700" letter-spacing="1.4">\u273f  GARDEN BEDS</text>
-    {"".join(rows_svg)}
-    {render_grass_blades(W, H)}
-  </g>
-</svg>'''
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Garden Beds Language Breakdown">',
+        '  <defs>',
+        f'    <clipPath id="beds-clip"><rect x="0" y="0" width="{W}" height="{H}" rx="16" ry="16"/></clipPath>',
+        '    <linearGradient id="beds-grad" x1="0%" y1="0%" x2="0%" y2="100%">',
+        '      <stop offset="0%" stop-color="#172336"/><stop offset="100%" stop-color="#142e1b"/>',
+        '    </linearGradient>',
+        '  </defs>',
+        '  <g clip-path="url(#beds-clip)">',
+        f'    <rect width="{W}" height="{H}" fill="url(#beds-grad)"/>',
+        f'    <text x="28" y="34" fill="#4ade80" font-family="{MONO_FONT}" font-size="11.5" font-weight="700" letter-spacing="1.4">\u273f  GARDEN BEDS</text>',
+        "".join(rows_svg),
+        render_grass_blades(W, H),
+        '  </g>',
+        '</svg>',
+    ]
     with open("assets/garden-beds.svg", "w", encoding="utf-8") as f:
-        f.write(svg)
+        f.write("\n".join(parts))
 
 
 def render_growing_season(gh):
@@ -593,51 +706,70 @@ def render_growing_season(gh):
     long_streak = gh["longest_streak"]
     year_total = f"{gh['total_contributions']:,}"
 
-    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Growing Season 26 Weeks">
-  <defs>
-    <clipPath id="season-clip">
-      <rect x="0" y="0" width="{W}" height="{H}" rx="16" ry="16"/>
-    </clipPath>
-    <linearGradient id="season-grad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#172336"/>
-      <stop offset="100%" stop-color="#142e1b"/>
-    </linearGradient>
-  </defs>
-
-  <g clip-path="url(#season-clip)">
-    <rect width="{W}" height="{H}" fill="url(#season-grad)"/>
-    <text x="28" y="34" fill="#4ade80" font-family="{MONO_FONT}" font-size="11.5" font-weight="700" letter-spacing="1.4">\u273f  GROWING SEASON \u00b7 26 WEEKS</text>
-
-    {"".join(cells_svg)}
-
-    <g transform="translate(525, 68)">
-      <text x="0" y="0" fill="#9ca3af" font-family="{MONO_FONT}" font-size="9.5" letter-spacing="1.3">WATERED IN A ROW</text>
-      <text x="0" y="23" fill="#ffffff" font-family="{SANS_FONT}" font-size="21" font-weight="800">{cur_streak} days</text>
-
-      <text x="0" y="52" fill="#9ca3af" font-family="{MONO_FONT}" font-size="9.5" letter-spacing="1.3">LONGEST BLOOM</text>
-      <text x="0" y="75" fill="#ffffff" font-family="{SANS_FONT}" font-size="21" font-weight="800">{long_streak} days</text>
-
-      <text x="0" y="104" fill="#9ca3af" font-family="{MONO_FONT}" font-size="9.5" letter-spacing="1.3">SEEDS THIS YEAR</text>
-      <text x="0" y="127" fill="#ffffff" font-family="{SANS_FONT}" font-size="21" font-weight="800">{year_total}</text>
-    </g>
-
-    {render_grass_blades(W, H)}
-  </g>
-</svg>'''
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Growing Season 26 Weeks">',
+        '  <defs>',
+        f'    <clipPath id="season-clip"><rect x="0" y="0" width="{W}" height="{H}" rx="16" ry="16"/></clipPath>',
+        '    <linearGradient id="season-grad" x1="0%" y1="0%" x2="0%" y2="100%">',
+        '      <stop offset="0%" stop-color="#172336"/><stop offset="100%" stop-color="#142e1b"/>',
+        '    </linearGradient>',
+        '  </defs>',
+        '  <g clip-path="url(#season-clip)">',
+        f'    <rect width="{W}" height="{H}" fill="url(#season-grad)"/>',
+        f'    <text x="28" y="34" fill="#4ade80" font-family="{MONO_FONT}" font-size="11.5" font-weight="700" letter-spacing="1.4">\u273f  GROWING SEASON \u00b7 26 WEEKS</text>',
+        "".join(cells_svg),
+        '    <g transform="translate(525, 68)">',
+        f'      <text x="0" y="0" fill="#9ca3af" font-family="{MONO_FONT}" font-size="9.5" letter-spacing="1.3">WATERED IN A ROW</text>',
+        f'      <text x="0" y="23" fill="#ffffff" font-family="{SANS_FONT}" font-size="21" font-weight="800">{cur_streak} days</text>',
+        f'      <text x="0" y="52" fill="#9ca3af" font-family="{MONO_FONT}" font-size="9.5" letter-spacing="1.3">LONGEST BLOOM</text>',
+        f'      <text x="0" y="75" fill="#ffffff" font-family="{SANS_FONT}" font-size="21" font-weight="800">{long_streak} days</text>',
+        f'      <text x="0" y="104" fill="#9ca3af" font-family="{MONO_FONT}" font-size="9.5" letter-spacing="1.3">SEEDS THIS YEAR</text>',
+        f'      <text x="0" y="127" fill="#ffffff" font-family="{SANS_FONT}" font-size="21" font-weight="800">{year_total}</text>',
+        '    </g>',
+        render_grass_blades(W, H),
+        '  </g>',
+        '</svg>',
+    ]
     with open("assets/growing-season.svg", "w", encoding="utf-8") as f:
-        f.write(svg)
+        f.write("\n".join(parts))
 
 
-def update_readme_repos(gh):
+def replace_section(content, tag, new_inner):
+    pattern = rf"<!-- {tag}:START -->.*?<!-- {tag}:END -->"
+    replacement = f"<!-- {tag}:START -->\n{new_inner}\n<!-- {tag}:END -->"
+    return re.sub(pattern, replacement, content, flags=re.DOTALL)
+
+
+def update_readme(gh):
     if not os.path.exists("README.md"):
         return
     with open("README.md", "r", encoding="utf-8") as f:
         content = f.read()
 
+    # Bust GitHub Camo CDN cache so live time & weather update immediately
+    ts = int(time.time())
+    content = re.sub(
+        r'(\./assets/(?:living-scene|garden-beds|growing-season)\.svg)(?:\?v=\d+)?',
+        rf'\1?v={ts}',
+        content,
+    )
+
+    name = gh["display_name"]
+    bio_intro = gh["gh_bio"] if gh["gh_bio"] else DEFAULT_BIO
+    bio_block = (
+        f"## {name}\n\n"
+        f"{bio_intro} The sky above is the sky over **Ghaziabad, India** right now. "
+        f"The garden grows with my contributions: one plant a week, taller when I ship more."
+    )
+    content = replace_section(content, "BIO", bio_block)
+
+    links_md = " \u00b7 ".join(f"[{label}]({url})" for label, url in gh["profile_links"])
+    content = replace_section(content, "LINKS", links_md)
+
     rows = []
     for idx, repo in enumerate(gh["featured_repos"], start=1):
         num = f"{idx:02d}"
-        name = html.escape(repo["name"])
+        rname = html.escape(repo["name"])
         desc = html.escape(repo["description"])
         lang = html.escape(repo["language"])
         stars = f"{repo['stars']:,}"
@@ -645,26 +777,15 @@ def update_readme_repos(gh):
         rows.append(
             f'<tr>\n'
             f'  <td width="44" valign="top"><code>{num}</code></td>\n'
-            f'  <td valign="top"><a href="{url}"><strong>{name}</strong></a><br/><sub>{desc}</sub></td>\n'
+            f'  <td valign="top"><a href="{url}"><strong>{rname}</strong></a><br/><sub>{desc}</sub></td>\n'
             f'  <td width="160" align="right" valign="top"><sub>\u25cf {lang}<br/>\u2605 {stars}</sub></td>\n'
             f'</tr>'
         )
+    repos_block = '<table width="100%">\n' + "\n".join(rows) + "\n</table>"
+    content = replace_section(content, "REPOS", repos_block)
 
-    block = (
-        "<!-- REPOS:START -->\n"
-        '<table width="100%">\n'
-        + "\n".join(rows)
-        + "\n</table>\n"
-        "<!-- REPOS:END -->"
-    )
-    updated = re.sub(
-        r"<!-- REPOS:START -->.*?<!-- REPOS:END -->",
-        block,
-        content,
-        flags=re.DOTALL,
-    )
     with open("README.md", "w", encoding="utf-8") as f:
-        f.write(updated)
+        f.write(content)
 
 
 def main():
@@ -674,8 +795,8 @@ def main():
     render_living_scene(weather, gh)
     render_garden_beds(gh)
     render_growing_season(gh)
-    update_readme_repos(gh)
-    print("Living Scene assets updated successfully.")
+    update_readme(gh)
+    print("Living Scene profile & assets updated successfully.")
 
 
 if __name__ == "__main__":
