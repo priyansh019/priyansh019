@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./assets/living-scene.svg?v=1796222151" alt="Living Scene — Live Weather & Contribution Garden" width="100%" />
+  <img src="./assets/living-scene.svg?v=1796317404" alt="Living Scene — Live Weather & Contribution Garden" width="100%" />
 </div>
 
 <br/>
@@ -40,13 +40,13 @@ A ship in harbor is safe, but that is not what ships are built for. Building **G
 <br/>
 
 <div align="center">
-  <img src="./assets/garden-beds.svg?v=1796222151" alt="Garden Beds — Top Languages" width="100%" />
+  <img src="./assets/garden-beds.svg?v=1796317404" alt="Garden Beds — Top Languages" width="100%" />
 </div>
 
 <br/>
 
 <div align="center">
-  <img src="./assets/growing-season.svg?v=1796222151" alt="Growing Season — 26 Weeks Heatmap" width="100%" />
+  <img src="./assets/growing-season.svg?v=1796317404" alt="Growing Season — 26 Weeks Heatmap" width="100%" />
 </div>
 
 <br/>
