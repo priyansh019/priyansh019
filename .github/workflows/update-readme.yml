@@ -2,8 +2,8 @@ name: Update Living Scene README
 
 on:
   schedule:
-    # Runs every 30 minutes to update live weather, sky phase & GitHub garden
-    - cron: "*/30 * * * *"
+    # Runs every 10 minutes to update live weather, sky phase & GitHub garden
+    - cron: "*/10 * * * *"
   workflow_dispatch:
   push:
     branches:
